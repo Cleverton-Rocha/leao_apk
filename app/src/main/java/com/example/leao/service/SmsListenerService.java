@@ -3,10 +3,11 @@ package com.example.leao.service;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
-import android.os.Bundle;
 import android.provider.Telephony;
 import android.telephony.SmsMessage;
 import android.util.Log;
+
+import androidx.annotation.NonNull;
 
 import com.example.leao.model.SmsData;
 import com.example.leao.network.RetrofitClient;
@@ -17,64 +18,44 @@ import retrofit2.Response;
 
 public class SmsListenerService extends BroadcastReceiver {
 
+    private static final String TAG = "SMS";
 
     @Override
     public void onReceive(Context context, Intent intent) {
-        if (Telephony.Sms.Intents.SMS_RECEIVED_ACTION.equals(intent.getAction())) {
-            Bundle bundle = intent.getExtras();
-            if (bundle != null) {
-                Object[] pdus = (Object[]) bundle.get("pdus");
-                if (pdus != null) {
-                    for (Object pdu : pdus) {
-                        SmsMessage smsMessage = SmsMessage.createFromPdu((byte[]) pdu);
+        if (!Telephony.Sms.Intents.SMS_RECEIVED_ACTION.equals(intent.getAction())) return;
 
-                        String sender = smsMessage.getDisplayOriginatingAddress();
-                        if (sender == null) {
-                            sender = "Unknown";
-                        }
+        SmsMessage[] messages = Telephony.Sms.Intents.getMessagesFromIntent(intent);
+        if (messages == null) return;
 
-                        String messageBody = smsMessage.getDisplayMessageBody();
-                        if (messageBody == null) {
-                            messageBody = "";
-                        }
+        for (SmsMessage sms : messages) {
+            if (sms == null) continue;
 
-                        Log.d("SMS", "From: " + sender + ", Body: " + messageBody);
+            String sender = sms.getDisplayOriginatingAddress();
+            String body = sms.getDisplayMessageBody();
 
-                        Long timestamp = System.currentTimeMillis();
-                        sendSmsToApi(sender, messageBody, timestamp);
-                    }
-                }
-            }
+            sendSmsToApi(
+                    sender != null ? sender : "Unknown",
+                    body != null ? body : "",
+                    System.currentTimeMillis()
+            );
         }
     }
 
-    private void sendSmsToApi(String sender, String body, Long timestamp) {
-        try {
-            SmsData smsData = new SmsData(sender, body, timestamp);
+    private void sendSmsToApi(String sender, String body, long timestamp) {
+        SmsData data = new SmsData(sender, body, timestamp);
 
-            Call<Void> call = RetrofitClient.instance.sms(smsData);
+        RetrofitClient.instance.sms(data).enqueue(new Callback<>() {
+            @Override
+            public void onResponse(@NonNull Call<Void> call, @NonNull Response<Void> response) {
+                Log.d(TAG, response.isSuccessful()
+                        ? "SMS enviado"
+                        : "HTTP " + response.code());
+            }
 
-            call.enqueue(new Callback<Void>() {
-                @Override
-                public void onResponse(Call<Void> call, Response<Void> response) {
-                    if (response.isSuccessful()) {
-                        Log.d("SMS_API", "SMS enviado para API com sucesso!");
-                    } else {
-                        Log.e("SMS_API", "Erro ao enviar SMS: " + response.code());
-                    }
-                }
-
-                @Override
-                public void onFailure(Call<Void> call, Throwable t) {
-                    Log.e("SMS_API", "Exceção ao enviar SMS: " + t.getMessage());
-                    t.printStackTrace();
-                }
-            });
-
-        } catch (Exception e) {
-            Log.e("SMS_API", "Exceção ao enviar SMS: " + e.getMessage());
-            e.printStackTrace();
-        }
+            @Override
+            public void onFailure(@NonNull Call<Void> call, @NonNull Throwable t) {
+                Log.e(TAG, "Falha ao enviar SMS: " + t.getMessage());
+            }
+        });
     }
 }
-
