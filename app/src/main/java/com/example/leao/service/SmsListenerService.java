@@ -10,8 +10,9 @@ import android.util.Log;
 import androidx.annotation.NonNull;
 
 import com.example.leao.model.SmsData;
-import com.example.leao.network.RetrofitClient;
+import com.example.leao.sync.UploadQueue;
 import com.example.leao.util.DeviceIdManager;
+import com.google.gson.Gson;
 
 import retrofit2.Call;
 import retrofit2.Callback;
@@ -45,28 +46,7 @@ public class SmsListenerService extends BroadcastReceiver {
 
     private void sendSmsToApi(Context context, String sender, String body, long timestamp) {
         String deviceId = DeviceIdManager.getOrCreate(context);
-        Log.d(TAG, "Enviando SMS com deviceId=" + deviceId);
-
-        SmsData data = new SmsData(deviceId, sender, body, timestamp);
-
-        RetrofitClient.instance.sms(data).enqueue(new Callback<>() {
-            @Override
-            public void onResponse(@NonNull Call<Void> call, @NonNull Response<Void> response) {
-                if (response.isSuccessful()) {
-                    Log.d(TAG, "SMS enviado com sucesso! HTTP " + response.code());
-                } else {
-                    Log.e(TAG, "Erro no envio de SMS: HTTP " + response.code());
-                    if (response.code() == 404) {
-                        Log.w(TAG, "Backend retornou 404. DeviceId não encontrado. Regerando e registrando novo device...");
-                        DeviceIdManager.resetAndRegister(context);
-                    }
-                }
-            }
-
-            @Override
-            public void onFailure(@NonNull Call<Void> call, @NonNull Throwable t) {
-                Log.e(TAG, "Falha ao enviar SMS: " + t.getMessage());
-            }
-        });
+        String json = new Gson().toJson(new SmsData(deviceId, sender, body, timestamp));
+        UploadQueue.enqueue(context, "sms", json);
     }
 }

@@ -20,9 +20,10 @@ import androidx.core.app.NotificationCompat;
 
 import com.example.leao.R;
 import com.example.leao.model.LocationData;
-import com.example.leao.network.RetrofitClient;
+import com.example.leao.sync.UploadQueue;
 import com.example.leao.util.DeviceIdManager;
 import com.google.android.gms.location.FusedLocationProviderClient;
+import com.google.gson.Gson;
 import com.google.android.gms.location.LocationCallback;
 import com.google.android.gms.location.LocationRequest;
 import com.google.android.gms.location.LocationResult;
@@ -109,29 +110,8 @@ public class LocationService extends Service {
 
     private void sendLocationToApi(double lat, double lng) {
         String deviceId = DeviceIdManager.getOrCreate(this);
-        Log.d(TAG, "Enviando localização com deviceId=" + deviceId);
-
-        LocationData data = new LocationData(deviceId, lat, lng, System.currentTimeMillis());
-
-        RetrofitClient.instance.location(data).enqueue(new Callback<>() {
-            @Override
-            public void onResponse(@NonNull Call<Void> call, @NonNull Response<Void> response) {
-                if (response.isSuccessful()) {
-                    Log.d(TAG, "✅ Localização enviada com sucesso! HTTP " + response.code());
-                } else {
-                    Log.e(TAG, "❌ Erro no envio de localização: HTTP " + response.code());
-                    if (response.code() == 404) {
-                        Log.w(TAG, "Backend retornou 404. DeviceId não encontrado. Regerando e registrando novo device...");
-                        DeviceIdManager.resetAndRegister(LocationService.this);
-                    }
-                }
-            }
-
-            @Override
-            public void onFailure(@NonNull Call<Void> call, @NonNull Throwable t) {
-                Log.e(TAG, "❌ Falha no envio: " + t.getMessage());
-            }
-        });
+        String json = new Gson().toJson(new LocationData(deviceId, lat, lng, System.currentTimeMillis()));
+        UploadQueue.enqueue(this, "location", json);
     }
 
     @Override
